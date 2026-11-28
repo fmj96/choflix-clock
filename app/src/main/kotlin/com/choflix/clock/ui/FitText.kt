@@ -145,7 +145,8 @@ fun FitText(
                 nc.save()
                 nc.translate(0f, cy)
                 nc.scale(minusScale, minusScale)
-                nc.drawText("-", 0f, -cy, paint)
+                // 줄인 좌표계에서 빼기 가운데가 축(0)에 오도록 — -cy 로 그리면 축소 배율만큼 위로 떠 버린다.
+                nc.drawText("-", 0f, -minus.exactCenterY(), paint)
                 nc.restore()
                 nc.drawText(text, 1, text.length, paint.measureText("-") * minusScale, -ref.top.toFloat(), paint)
             } else {
