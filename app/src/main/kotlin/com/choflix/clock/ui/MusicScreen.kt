@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -352,9 +354,11 @@ internal fun CastOffDialog(
             text = {
                 Text(
                     // 캐스트 버튼에서 열면 해제 방법부터 — 캐스트 연결은 애플뮤직 안에서만 끊을 수 있다.
-                    (if (castOnly) "캐스트는 애플뮤직에서 끕니다: 재생 화면 아래 캐스트 아이콘 → '연결 해제'(또는 이 휴대전화).\n\n" else "") +
+                    // 가로 화면은 높이가 낮아 글이 잘린다(v1.8.5 실사용) — 짧게 쓰고 넘치면 밀어 보게.
+                    (if (castOnly) "애플뮤직 재생 화면 아래 캐스트 아이콘 → '연결 해제'로 끕니다.\n" else "") +
                         if (settings.tvPaired) (if (castOnly) "셋탑 스피커도 끄고 애플뮤직으로 갈까요?" else "음악을 멈추고 셋탑 스피커도 끌까요?")
                         else "셋탑 리모컨이 연결되어 있지 않아 음악만 멈춥니다(설정 → 셋탑 리모컨). 멈출까요?",
+                    Modifier.verticalScroll(rememberScrollState()),
                 )
             },
             confirmButton = {
