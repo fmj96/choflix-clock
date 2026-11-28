@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -67,6 +68,8 @@ object TvRemote {
     private const val KEY_POWER = 26L
     private const val KEY_SLEEP = 223L
     private const val KEY_WAKEUP = 224L
+    private const val KEY_VOLUME_UP = 24L
+    private const val KEY_VOLUME_DOWN = 25L
 
     data class Found(val name: String, val host: String)
 
@@ -181,44 +184,119 @@ object TvRemote {
     private suspend fun session(
         context: Context, settings: Settings, action: (SSLSocket, Boolean?) -> String,
     ): String = withContext(Dispatchers.IO) {
-        if (!settings.tvPaired) throw IOException("셋탑과 연결(짝짓기)되어 있지 않습니다")
-        val s = try {
-            open(context, settings.tvHost, REMOTE_PORT, settings.tvCertSha)
-        } catch (e: IOException) {
-            // IP 가 바뀌었을 수 있다(공유기 DHCP) — 이름으로 다시 찾는다.
-            val f = discover(context).firstOrNull { it.name == settings.tvName } ?: throw e
-            settings.tvHost = f.host
-            open(context, f.host, REMOTE_PORT, settings.tvCertSha)
-        }
-        s.use { sock ->
-            var on: Boolean? = null
-            var ready = false
-            val deadline = System.currentTimeMillis() + 6000
-            sock.soTimeout = 1500
-            while (System.currentTimeMillis() < deadline) {
-                val m = try { recv(sock) } catch (_: SocketTimeoutException) { if (ready) break else continue }
-                when {
-                    1 in m -> send(sock, Pb().msg(1) {
-                        varint(1, 622)
-                        msg(2) { str(1, CLIENT_NAME); str(2, "Choflix"); varint(3, 1); str(4, "1"); str(5, "atvremote"); str(6, "1.0.0") }
-                    }.toBytes())
-                    2 in m -> {
-                        send(sock, Pb().msg(2) { varint(1, 622) }.toBytes())
-                        ready = true
-                        if (on != null) break
-                    }
-                    8 in m -> send(sock, Pb().msg(9) { varint(1, m.sub(8).long(1) ?: 0) }.toBytes())
-                    40 in m -> {
-                        on = m.sub(40).long(1) == 1L
-                        if (ready) break
-                    }
-                }
-            }
-            if (!ready) throw IOException("셋탑이 응답하지 않습니다")
+        connect(context, settings).use { sock ->
+            val on = handshake(sock)
             val result = action(sock, on)
             Thread.sleep(500) // 끊기 전에 키가 건너가게.
             result
         }
+    }
+
+    private fun connect(context: Context, settings: Settings): SSLSocket {
+        if (!settings.tvPaired) throw IOException("셋탑과 연결(짝짓기)되어 있지 않습니다")
+        return try {
+            open(context, settings.tvHost, REMOTE_PORT, settings.tvCertSha)
+        } catch (e: IOException) {
+            // IP 가 바뀌었을 수 있다(공유기 DHCP) — 이름으로 다시 찾는다.
+            val f = kotlinx.coroutines.runBlocking { discover(context) }.firstOrNull { it.name == settings.tvName } ?: throw e
+            settings.tvHost = f.host
+            open(context, f.host, REMOTE_PORT, settings.tvCertSha)
+        }
+    }
+
+    /** 인사를 마치고 켜짐 여부(모르면 null)를 돌려준다. 오가는 볼륨 소식은 [volume] 에 담는다. */
+    private fun handshake(sock: SSLSocket): Boolean? {
+        var on: Boolean? = null
+        var ready = false
+        val deadline = System.currentTimeMillis() + 6000
+        sock.soTimeout = 1500
+        while (System.currentTimeMillis() < deadline) {
+            val m = try { recv(sock) } catch (_: SocketTimeoutException) { if (ready) break else continue }
+            when {
+                1 in m -> send(sock, Pb().msg(1) {
+                    varint(1, 622)
+                    msg(2) { str(1, CLIENT_NAME); str(2, "Choflix"); varint(3, 1); str(4, "1"); str(5, "atvremote"); str(6, "1.0.0") }
+                }.toBytes())
+                2 in m -> {
+                    send(sock, Pb().msg(2) { varint(1, 622) }.toBytes())
+                    ready = true
+                    if (on != null) break
+                }
+                8 in m -> pong(sock, m)
+                40 in m -> {
+                    on = m.sub(40).long(1) == 1L
+                    if (ready) break
+                }
+                50 in m -> onVolume(m)
+            }
+        }
+        if (!ready) throw IOException("셋탑이 응답하지 않습니다")
+        return on
+    }
+
+    private fun pong(sock: SSLSocket, m: Map<Int, List<Any>>) =
+        send(sock, Pb().msg(9) { varint(1, m.sub(8).long(1) ?: 0) }.toBytes())
+
+    // ── 볼륨 ──
+
+    /** 셋탑이 알려 온 볼륨(값, 최대). 캐스트 세션 볼륨은 5% 단위라, 캐스트 중엔 셋탑 볼륨 키로 1단계씩 움직인다. */
+    data class Volume(val level: Int, val max: Int)
+
+    val volume = MutableStateFlow<Volume?>(null)
+
+    private fun onVolume(m: Map<Int, List<Any>>) {
+        val v = m.sub(50)
+        val max = v.long(6)?.toInt() ?: return
+        if (max > 0) volume.value = Volume(v.long(7)?.toInt() ?: 0, max)
+    }
+
+    // 누를 때마다 새로 붙으면(TLS+인사) 1초 남짓 걸려, 볼륨용 연결은 잠시 열어 둔다.
+    private val volumeLane = Dispatchers.IO.limitedParallelism(1)
+    @Volatile private var live: SSLSocket? = null
+    @Volatile private var liveUsed = 0L
+    private const val LIVE_IDLE_MS = 30_000L
+
+    /** 셋탑 볼륨 키 한 번. 실패하면 false 를 [done] 으로(메인 아님). */
+    fun volumeKey(context: Context, settings: Settings, up: Boolean, done: (Boolean) -> Unit = {}) {
+        val app = context.applicationContext
+        bg.launch(volumeLane) {
+            val ok = runCatching {
+                val s = live?.takeIf { !it.isClosed } ?: openLive(app, settings)
+                liveUsed = System.currentTimeMillis()
+                key(s, if (up) KEY_VOLUME_UP else KEY_VOLUME_DOWN)
+            }.onFailure { closeLive() }.isSuccess
+            done(ok)
+        }
+    }
+
+    private fun openLive(context: Context, settings: Settings): SSLSocket {
+        val s = connect(context, settings)
+        handshake(s)
+        live = s
+        liveUsed = System.currentTimeMillis()
+        // 받기: 핑에 답하고 볼륨 소식을 담는다. 한동안 안 쓰면 닫는다.
+        Thread {
+            runCatching {
+                s.soTimeout = 5000
+                while (!s.isClosed) {
+                    val m = try { recv(s) } catch (_: SocketTimeoutException) {
+                        if (System.currentTimeMillis() - liveUsed > LIVE_IDLE_MS) break else continue
+                    }
+                    when {
+                        8 in m -> pong(s, m)
+                        50 in m -> onVolume(m)
+                    }
+                }
+            }
+            if (live === s) live = null
+            runCatching { s.close() }
+        }.apply { isDaemon = true }.start()
+        return s
+    }
+
+    private fun closeLive() {
+        live?.let { runCatching { it.close() } }
+        live = null
     }
 
     private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -367,7 +445,8 @@ object TvRemote {
         val out = ByteArrayOutputStream()
         writeVarint(out, msg.size.toLong())
         out.write(msg)
-        s.outputStream.apply { write(out.toByteArray()); flush() }
+        // 볼륨 연결은 키 보내기와 핑 답이 다른 스레드에서 겹칠 수 있다.
+        synchronized(s) { s.outputStream.apply { write(out.toByteArray()); flush() } }
     }
 
     private fun recv(s: SSLSocket): Map<Int, List<Any>> {

@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.choflix.clock.data.NowPlaying
 import com.choflix.clock.data.TvRemote
+import com.choflix.clock.data.Track
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
@@ -180,15 +181,23 @@ fun MusicScreen(settings: Settings, onClose: () -> Unit) {
                     RoundButton(if (t.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "재생/멈춤", color, 84.dp) { NowPlaying.playPause() }
                     RoundButton(Icons.Filled.SkipNext, "다음 곡", color, 64.dp) { NowPlaying.next() }
                     Spacer(Modifier.width(18.dp))
-                    RoundButton(Icons.Filled.VolumeDown, "소리 작게", color, 56.dp) { NowPlaying.volume(false) }
-                    if (t.maxVolume > 0) {
-                        Text("${t.volume * 100 / t.maxVolume}%", color = color.copy(alpha = 0.7f), fontSize = 18.sp)
+                    RoundButton(Icons.Filled.VolumeDown, "소리 작게", color, 56.dp) { NowPlaying.volume(context, false) }
+                    volumePercent(t)?.let {
+                        Text("$it%", color = color.copy(alpha = 0.7f), fontSize = 18.sp)
                     }
-                    RoundButton(Icons.Filled.VolumeUp, "소리 크게", color, 56.dp) { NowPlaying.volume(true) }
+                    RoundButton(Icons.Filled.VolumeUp, "소리 크게", color, 56.dp) { NowPlaying.volume(context, true) }
                 }
             }
         }
     }
+}
+
+/** 보여 줄 볼륨(%). 캐스트 중이면 셋탑이 알려 온 볼륨이 더 촘촘해 그것을 쓴다. */
+@Composable
+private fun volumePercent(t: Track): Int? {
+    val tv by TvRemote.volume.collectAsState()
+    tv?.takeIf { t.remote }?.let { return it.level * 100 / it.max }
+    return if (t.maxVolume > 0) t.volume * 100 / t.maxVolume else null
 }
 
 /** 애플뮤직을 연다. 깔려 있지 않으면 플레이스토어. */
@@ -289,11 +298,11 @@ internal fun MusicBar(color: Color, h: Dp, onOpenFull: () -> Unit, modifier: Mod
                 RoundButton(if (t.playing) Icons.Filled.Pause else Icons.Filled.PlayArrow, "재생/멈춤", color, h * 0.72f) { NowPlaying.playPause() }
                 RoundButton(Icons.Filled.SkipNext, "다음 곡", color, h * 0.55f) { NowPlaying.next() }
                 Spacer(Modifier.width(pad * 0.5f))
-                RoundButton(Icons.Filled.VolumeDown, "소리 작게", color, h * 0.48f) { NowPlaying.volume(false) }
-                if (t.maxVolume > 0) {
-                    Text("${t.volume * 100 / t.maxVolume}%", color = color.copy(alpha = 0.7f), fontSize = subSp)
+                RoundButton(Icons.Filled.VolumeDown, "소리 작게", color, h * 0.48f) { NowPlaying.volume(context, false) }
+                volumePercent(t)?.let {
+                    Text("$it%", color = color.copy(alpha = 0.7f), fontSize = subSp)
                 }
-                RoundButton(Icons.Filled.VolumeUp, "소리 크게", color, h * 0.48f) { NowPlaying.volume(true) }
+                RoundButton(Icons.Filled.VolumeUp, "소리 크게", color, h * 0.48f) { NowPlaying.volume(context, true) }
             }
         }
     }

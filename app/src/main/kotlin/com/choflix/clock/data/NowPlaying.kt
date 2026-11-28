@@ -115,6 +115,7 @@ object NowPlaying {
     fun next() { controller?.transportControls?.skipToNext() }
     fun previous() { controller?.transportControls?.skipToPrevious() }
 
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var pendingVolume = -1
     private var pendingAt = 0L
 
@@ -123,7 +124,19 @@ object NowPlaying {
      * (애플뮤직 캐스트는 5% 남짓)으로 움직여 값을 직접 정한다. 빨리 여러 번 누르면 세션 값이 늦게
      * 따라오므로 방금 정한 값에서 이어 센다.
      */
-    fun volume(up: Boolean) {
+    fun volume(context: Context, up: Boolean) {
+        val c = controller ?: return
+        // 캐스트 중이고 셋탑 리모컨이 있으면 셋탑 볼륨 키로 — 캐스트 세션 볼륨은 20단계(5%)라 1% 씩 못 움직인다.
+        // 연결이 안 되면 세션 볼륨으로 물러선다.
+        val settings = Settings(context)
+        if (c.playbackInfo?.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE && settings.tvPaired) {
+            TvRemote.volumeKey(context, settings, up) { ok -> if (!ok) handler.post { sessionVolume(up) } }
+            return
+        }
+        sessionVolume(up)
+    }
+
+    private fun sessionVolume(up: Boolean) {
         val c = controller ?: return
         val info = c.playbackInfo ?: return
         if (info.volumeControl == android.media.VolumeProvider.VOLUME_CONTROL_FIXED || info.maxVolume <= 0) {
