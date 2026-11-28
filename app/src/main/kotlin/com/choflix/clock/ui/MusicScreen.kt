@@ -348,11 +348,13 @@ internal fun CastOffDialog(
     MaterialTheme(colorScheme = darkColorScheme()) {
         AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("셋탑 스피커 끄기") },
+            title = { Text(if (castOnly) "캐스트 해제" else "셋탑 스피커 끄기") },
             text = {
                 Text(
-                    if (settings.tvPaired) "음악을 멈추고 셋탑 스피커도 끌까요?"
-                    else "셋탑 리모컨이 연결되어 있지 않아 음악만 멈춥니다(설정 → 셋탑 리모컨). 멈출까요?",
+                    // 캐스트 버튼에서 열면 해제 방법부터 — 캐스트 연결은 애플뮤직 안에서만 끊을 수 있다.
+                    (if (castOnly) "캐스트는 애플뮤직에서 끕니다: 재생 화면 아래 캐스트 아이콘 → '연결 해제'(또는 이 휴대전화).\n\n" else "") +
+                        if (settings.tvPaired) (if (castOnly) "셋탑 스피커도 끄고 애플뮤직으로 갈까요?" else "음악을 멈추고 셋탑 스피커도 끌까요?")
+                        else "셋탑 리모컨이 연결되어 있지 않아 음악만 멈춥니다(설정 → 셋탑 리모컨). 멈출까요?",
                 )
             },
             confirmButton = {
@@ -360,6 +362,8 @@ internal fun CastOffDialog(
                     NowPlaying.pause()
                     if (settings.tvPaired) TvRemote.standbyAsync(context, settings)
                     onDone()
+                    // 캐스트 버튼에서 껐으면 애플뮤직으로 — 남은 캐스트 연결을 거기서 끊을 수 있게.
+                    if (castOnly) openAppleMusic(context)
                 }) { Text(if (settings.tvPaired) "셋탑도 끄기" else "확인") }
             },
             dismissButton = {
@@ -368,14 +372,7 @@ internal fun CastOffDialog(
                         TextButton(onClick = { NowPlaying.pause(); onMusicOnly() }) { Text("음악만 종료") }
                     }
                     if (castOnly) {
-                        TextButton(onClick = {
-                            onDismiss()
-                            android.widget.Toast.makeText(
-                                context, "애플뮤직 아래 캐스트 아이콘 → '연결 해제'(또는 이 휴대전화)를 누르세요",
-                                android.widget.Toast.LENGTH_LONG,
-                            ).show()
-                            openAppleMusic(context)
-                        }) { Text("캐스트만 해제") }
+                        TextButton(onClick = { onDismiss(); openAppleMusic(context) }) { Text("캐스트만 해제") }
                     }
                     TextButton(onClick = onDismiss) { Text("취소") }
                 }
