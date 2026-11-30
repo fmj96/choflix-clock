@@ -148,7 +148,15 @@ fun ClockScreen(
     var showMusic by remember { mutableStateOf(false) }
     var askCastOff by remember { mutableStateOf(false) }
     val musicPlaying = NowPlaying.track.collectAsState().value?.playing == true
-    LaunchedEffect(musicPlaying) { if (musicPlaying) showMusic = true }
+    // 닫은 뒤 멈춤이 늦게 닿거나 캐스트 세션이 '재생'을 잠깐 다시 알려 와 막대가 도로 열리던 것(v1.8.6 실사용) —
+    // 재생이 3초 이어져야 열고, 사용자가 닫은 뒤 1분 동안은 저절로 열지 않는다.
+    var musicClosedAt by remember { mutableStateOf(0L) }
+    fun closeMusic() { showMusic = false; musicClosedAt = System.currentTimeMillis() }
+    LaunchedEffect(musicPlaying) {
+        if (!musicPlaying) return@LaunchedEffect
+        delay(3000)
+        if (System.currentTimeMillis() - musicClosedAt > 60_000) showMusic = true
+    }
 
     // 번인 방지: 1분마다 화면 전체를 반지름 16dp 원 위의 다음 자리로 옮긴다(8자리 순환).
     var step by remember { mutableIntStateOf(0) }
@@ -274,16 +282,16 @@ fun ClockScreen(
                                     NowPlaying.track.value?.remote == true -> askCastOff = true
                                     else -> {
                                         if (musicPlaying) NowPlaying.pause()
-                                        showMusic = false
+                                        closeMusic()
                                     }
                                 }
                             }
                             if (askCastOff) {
                                 CastOffDialog(
                                     settings,
-                                    onDone = { askCastOff = false; showMusic = false },
+                                    onDone = { askCastOff = false; closeMusic() },
                                     onDismiss = { askCastOff = false },
-                                    onMusicOnly = { askCastOff = false; showMusic = false },
+                                    onMusicOnly = { askCastOff = false; closeMusic() },
                                 )
                             }
                             SquareButton(Icons.Outlined.Lightbulb, "기기", main, card, u, onClick = onOpenDevices)
