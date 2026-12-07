@@ -122,8 +122,11 @@ private fun DayCard(d: DayForecast, air: Air?, today: LocalDate, font: DigitFont
         Text(name, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text("${d.date.monthValue}/${d.date.dayOfMonth}", color = color.copy(alpha = 0.6f), fontSize = 14.sp)
         // 하루 예보에는 지금 강수량·구름양이 없다 — 날씨 코드만으로 낮 그림을 그린다.
+        // open-meteo 는 하루 중 잠깐이라도 비·눈 기미가 있으면 그날 코드를 비·눈으로 매긴다.
+        // 강수확률 6% 인 날에 눈 그림이 뜨던 것 — 30% 미만이면 흐림으로 보인다.
+        val code = if (d.code >= 51 && (d.rainChance ?: 100) < 30) 3 else d.code
         WeatherIcon(
-            Weather(currentC = d.maxC ?: 0.0, minC = d.minC, maxC = d.maxC, code = d.code, isDay = true),
+            Weather(currentC = d.maxC ?: 0.0, minC = d.minC, maxC = d.maxC, code = code, isDay = true),
             Modifier.size(56.dp), color,
         )
         Text(
