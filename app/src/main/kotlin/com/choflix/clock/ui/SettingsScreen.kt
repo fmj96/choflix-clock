@@ -108,11 +108,12 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
         var pinStep by remember { mutableStateOf(0) }
         var firstPin by remember { mutableStateOf("") }
 
-        // 잠가 두었으면 설정을 열어 둔 채 자리를 떠도 남이 못 만지게 2분 뒤 시계로 돌아간다.
+        // 설정을 열어 둔 채 자리를 뜨면 5분 뒤 시계로 돌아간다.
+        // 잠가 두었으면 남이 못 만지게 더 빨리(2분). 비밀번호를 정하는 중에는 기다린다.
         var touchedAt by remember { mutableStateOf(System.currentTimeMillis()) }
-        if (locked && pinStep == 0) {
-            LaunchedEffect(touchedAt) {
-                delay(LOCKED_IDLE_MS)
+        if (pinStep == 0) {
+            LaunchedEffect(touchedAt, locked) {
+                delay(if (locked) LOCKED_IDLE_MS else IDLE_MS)
                 onClose()
             }
         }
@@ -162,6 +163,9 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
                 )
                 Button(onClick = onClose) { Text("시계로") }
             }
+
+            Section("업데이트")
+            UpdateSection()
 
             Section("시계")
             Toggle("24시간 표시", use24h) { use24h = it; settings.use24h = it }
@@ -285,9 +289,6 @@ fun SettingsScreen(settings: Settings, onClose: () -> Unit) {
 
             Section("시계로 돌아오기")
             AutoReturnSection(settings)
-
-            Section("업데이트")
-            UpdateSection()
 
             Section("계속 켜 두기 (샤오미·삼성 등)")
             Text(
@@ -579,6 +580,7 @@ private fun HourStepper(hour: Int, onChange: (Int) -> Unit) {
 }
 
 private const val LOCKED_IDLE_MS = 120_000L
+private const val IDLE_MS = 300_000L
 
 /** 다른 앱에서 손대지 않으면 시계로 돌아오기 — 다른 앱 위에 표시 권한이 있어야 터치를 알 수 있다. */
 @Composable
