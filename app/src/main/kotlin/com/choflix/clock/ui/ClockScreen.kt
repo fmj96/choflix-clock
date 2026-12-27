@@ -83,6 +83,7 @@ import com.choflix.clock.data.Events
 import com.choflix.clock.data.Settings
 import com.choflix.clock.data.Updater
 import kotlinx.coroutines.delay
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
@@ -141,6 +142,14 @@ fun ClockScreen(
 
     val font = DigitFont.of(settings.font)
     val main = if (night && settings.dimAmber) NightAmber else Color(settings.color)
+    // 날짜는 요일로 색을 나눈다(달력과 같은 색): 일요일·공휴일 빨강, 토요일 파랑, 평일은 글자 색.
+    // 글자 색이 비슷한 계열이면 옅은 색으로. 밤에 호박색을 쓰는 동안은 푸른빛을 피하려는 것이라 그대로 둔다.
+    val dateColor = when {
+        night && settings.dimAmber -> main
+        day.dayOfWeek == DayOfWeek.SUNDAY || holidays.any { it.date == day } -> distinctFrom(main, SunRed, Color(0xFFFFA8A8))
+        day.dayOfWeek == DayOfWeek.SATURDAY -> distinctFrom(main, SatBlue, Color(0xFFB3D1FF))
+        else -> main
+    }
     // 카드는 밤에 더 어둡게 — 넓은 회색 면이 어두운 방에서 밝게 떠 보이지 않게.
     val card = if (night) Color(0xFF151515) else Color(0xFF2A2A2A)
     var showBrightness by remember { mutableStateOf(false) }
@@ -254,7 +263,7 @@ fun ClockScreen(
                                 now.monthValue, now.dayOfMonth,
                                 now.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.ENGLISH).uppercase(Locale.ENGLISH),
                             ),
-                            font, settings.infoWeight, main,
+                            font, settings.infoWeight, dateColor,
                             Modifier.fillMaxHeight().padding(horizontal = u * 10, vertical = u * 13),
                             half = setOf('/'), wrapWidth = true,
                         )

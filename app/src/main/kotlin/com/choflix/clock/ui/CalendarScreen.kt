@@ -67,8 +67,8 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
-private val SunRed = Color(0xFFFF6B6B)
-private val SatBlue = Color(0xFF6AA8FF)
+internal val SunRed = Color(0xFFFF6B6B)
+internal val SatBlue = Color(0xFF6AA8FF)
 private val EventDot = Color(0xFFFFC857)
 
 /**
