@@ -335,7 +335,8 @@ fun ClockScreen(
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(u * 16)) {
                         val hour = if (settings.use24h) now.hour else (now.hour % 12).let { if (it == 0) 12 else it }
                         FlipCard(
-                            "%02d".format(hour), if (settings.use24h) null else if (now.hour < 12) "AM" else "PM",
+                            // 12시간제는 앞의 0 을 뺀다(1, 2 … 9). 24시간제는 두 자리 그대로.
+                            if (settings.use24h) "%02d".format(hour) else "$hour", if (settings.use24h) null else if (now.hour < 12) "AM" else "PM",
                             font, settings.clockWeight, main, card, u, d, Modifier.weight(1f),
                         )
                         FlipCard("%02d".format(now.minute), null, font, settings.clockWeight, main, card, u, d, Modifier.weight(1f))
@@ -494,6 +495,8 @@ private fun FlipHalf(
             digits, font, weight, color,
             Modifier.padding(start = u * 30, end = u * 30, top = u * 46, bottom = u * 30).fillMaxSize(),
             stretch = true,
+            // 한 자리여도 두 자리일 때와 같은 크기로 — 없으면 카드 폭만큼 옆으로 늘어난다.
+            reference = "00", centerInk = digits.length == 1,
         )
     }
 }

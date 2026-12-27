@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.Constraints
  *
  * centerOnText 면 suffix 를 빼고 글자열만으로 가운데를 잡는다 — 단위는 오른쪽에 매달린다.
  * 크기는 그대로 두고, 단위가 칸을 넘칠 만큼 길 때만 왼쪽으로 밀어 넣는다.
+ *
+ * centerInk 면 진행 폭이 아니라 실제로 보이는 획으로 가운데를 잡는다 — 한 자리 '1' 은 글꼴에 따라
+ * (전자시계체는 오른쪽 끝) 제 칸 안에서 치우쳐 있다.
  */
 @Composable
 fun FitText(
@@ -57,6 +60,7 @@ fun FitText(
     half: Set<Char> = emptySet(),
     wrapWidth: Boolean = false,
     centerOnText: Boolean = false,
+    centerInk: Boolean = false,
 ) {
     val resolver = LocalFontFamilyResolver.current
     val w = font.nearest(weight)
@@ -115,7 +119,10 @@ fun FitText(
         if (!stretch) { val s = min(sx, sy); sx = s; sy = s }
         val drawnW = (textW + gap + sufW) * sx
         val drawnH = inkH * sy
-        val x0 = when (align) {
+        val x0 = if (centerInk) {
+            val ink = Rect().also { paint.getTextBounds(text, 0, text.length, it) }
+            size.width / 2f - ink.exactCenterX() * sx
+        } else when (align) {
             Alignment.Start -> 0f
             Alignment.End -> size.width - drawnW
             else -> if (centerOnText) ((size.width - textW * sx) / 2f).coerceIn(0f, maxOf(0f, size.width - drawnW))
